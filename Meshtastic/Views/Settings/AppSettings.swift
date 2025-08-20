@@ -13,7 +13,9 @@ struct AppSettings: View {
 	@State private var isPresentingCoreDataResetConfirm = false
 	@State private var isPresentingDeleteMapTilesConfirm = false
 	@State private var purgeStaleNodes: Bool = false
+	@State private var purgeOldMessages: Bool = false
 	@AppStorage("purgeStaleNodeDays") private var  purgeStaleNodeDays: Double = 0
+	@AppStorage("purgeOldMessageDays") private var  purgeOldMessageDays: Double = 0
 	@AppStorage("environmentEnableWeatherKit") private var  environmentEnableWeatherKit: Bool = true
 	@AppStorage("enableAdministration") private var  enableAdministration: Bool = false
 	@AppStorage("usageDataAndCrashReporting") private var usageDataAndCrashReporting: Bool = true
@@ -81,6 +83,40 @@ struct AppSettings: View {
 							}
 						}
 						Text("Favorited and ignored nodes are always retained. Nodes without PKC keys are cleared from the app database on the schedule set by the user, nodes with PKC keys are cleared only if the interval is set to 7 days or longer. This feature only purges nodes from the app that are not stored in the device node database.")
+							.foregroundStyle(.secondary)
+							.font(idiom == .phone ? .caption : .callout)
+					}
+
+					Toggle(isOn: $purgeOldMessages ) {
+						Label {
+							Text("Clear Old Messages")
+						} icon: {
+							Image(systemName: "bubble.left.and.bubble.right")
+						}
+					}
+					.onFirstAppear {
+						purgeOldMessages = purgeOldMessageDays > 0
+						Logger.services.info("ℹ️ Purge Old Messages toggle initialized to \(purgeOldMessages)")
+					}
+					.onChange(of: purgeOldMessages) { _, newValue in
+						purgeOldMessageDays = purgeOldMessageDays > 0 ? purgeOldMessageDays : 30
+						purgeOldMessageDays = newValue ? purgeOldMessageDays : 0
+						Logger.services.info("ℹ️ Purge Old Messages changed to \(purgeOldMessageDays)")
+					}
+					.toggleStyle(SwitchToggleStyle(tint: .accentColor))
+
+					.listRowSeparator(purgeOldMessages ? .hidden : .visible)
+					if purgeOldMessages {
+						VStack(alignment: .leading) {
+							Text(String(localized: "After \(Int(purgeOldMessageDays)) Days"))
+							Slider(value: $purgeOldMessageDays, in: 1...365, step: 1) {
+							} minimumValueLabel: {
+								Text("1")
+							} maximumValueLabel: {
+								Text("365")
+							}
+						}
+						Text("Messages older than the selected interval are automatically removed from the app database. This does not affect messages stored on your device.")
 							.foregroundStyle(.secondary)
 							.font(idiom == .phone ? .caption : .callout)
 					}

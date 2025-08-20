@@ -55,6 +55,7 @@ class BLEManager: NSObject, CBPeripheralDelegate, MqttClientProxyManagerDelegate
 	let LEGACY_LOGRADIO_UUID = CBUUID(string: "0x6C6FD238-78FA-436B-AACF-15C5BE1EF2E2")
 	let LOGRADIO_UUID = CBUUID(string: "0x5a3d6e49-06e6-4423-9944-e9de8cdf9547")
 	@AppStorage("purgeStaleNodeDays") var purgeStaleNodeDays: Double = 0
+	@AppStorage("purgeOldMessageDays") var purgeOldMessageDays: Double = 0
 
 	let NONCE_ONLY_CONFIG = 69420
 	let NONCE_ONLY_DB = 69421
@@ -87,12 +88,18 @@ class BLEManager: NSObject, CBPeripheralDelegate, MqttClientProxyManagerDelegate
 		super.init()
 		centralManager = CBCentralManager(delegate: self, queue: nil)
 		mqttManager.delegate = self
-		// Run clearStaleNodes every hour
+		// Run maintenance tasks every hour
 		maintenanceTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true, block: { _ in
-			let result = clearStaleNodes(nodeExpireDays: Int(self.purgeStaleNodeDays), context: self.context)
+			let nodeResult = clearStaleNodes(nodeExpireDays: Int(self.purgeStaleNodeDays), context: self.context)
+			let msgResult = clearOldMessages(messageExpireDays: Int(self.purgeOldMessageDays), context: self.context)
 			// If you are connected and the clear worked, pull nodes back from the node in case we have deleted anything from that app that is in the device nodedb
-			if result && self.isSubscribed {
+			if nodeResult && self.isSubscribed {
 				self.sendWantConfig()
+			}
+			if msgResult {
+				DispatchQueue.main.async {
+					self.appState.objectWillChange.send()
+				}
 			}
 		})
 	}

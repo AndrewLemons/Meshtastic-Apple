@@ -46,6 +46,39 @@ public func clearStaleNodes(nodeExpireDays: Int, context: NSManagedObjectContext
 	return false
 }
 
+public func clearOldMessages(messageExpireDays: Int, context: NSManagedObjectContext) -> Bool {
+	if messageExpireDays == 0 {
+		// Purge Disabled
+		Logger.data.info("💾 [MessageEntity] Skip clearing old messages")
+		return false
+	}
+
+	// Calculate cutoff in epoch seconds
+	let now = Int32(Date().timeIntervalSince1970)
+	let cutoff: Int32 = now - Int32(messageExpireDays * 86400)
+
+	let fetchRequest = NSFetchRequest<NSFetchRequestResult>(entityName: "MessageEntity")
+	fetchRequest.predicate = NSPredicate(format: "messageTimestamp < %d", cutoff)
+	let batchDeleteRequest = NSBatchDeleteRequest(fetchRequest: fetchRequest)
+	batchDeleteRequest.resultType = .resultTypeCount
+
+	do {
+		Logger.data.info("💾 [MessageEntity] Clearing messages older than \(messageExpireDays) days")
+		if let batchDeleteResult = try context.execute(batchDeleteRequest) as? NSBatchDeleteResult {
+			try context.save()
+			let deletedMessages = batchDeleteResult.result as? Int ?? 0
+			Logger.data.info("💾 [MessageEntity] Cleared \(deletedMessages) old messages")
+			return deletedMessages > 0
+		} else {
+			Logger.data.error("💥 [MessageEntity] bad delete results")
+		}
+	} catch {
+		context.rollback()
+		Logger.data.error("💥 [MessageEntity] Error deleting old messages")
+	}
+	return false
+}
+
 public func clearPax(destNum: Int64, context: NSManagedObjectContext) -> Bool {
 
 	let fetchNodeInfoRequest = NodeInfoEntity.fetchRequest()
